@@ -66,7 +66,14 @@ and continued denial by the real registration verifier. No test credentials or
 learner records are provisioned. The existing database, cache and teaching assets
 are unchanged.
 
-## Next source-binding work — not implemented or accepted yet
+## Source-binding preparation — local implementation, native acceptance still open
+
+November 7 adds an **unwired** registry/loader and source-aware internal transfer
+in `workshopStudioStripeBindings.js`, with migration 013, isolated database tests
+and operational notes in [STUDIO-STRIPE-BINDINGS.md](STUDIO-STRIPE-BINDINGS.md).
+The following requirements remain the acceptance checklist; local implementation
+does not make the actual verifier or any issuer operational. No migration is
+applied to production, no learner is provisioned, and no route calls this code.
 
 1. Add a source-specific, immutable bridge from the canonical Stripe order to
    one existing studio seat/cohort. Globally preserve `(account, mode, checkout)`
@@ -87,7 +94,7 @@ are unchanged.
    never rewrite original order history to make a different cohort pass.
 5. Preserve fresh `main` changes during integration. Its migration `012_caller_pay`
    already occupies that number; coordinate a later migration rather than reuse
-   it. No migration is created/applied by this reader, and running the generic
+   it. Migration 013 is prepared separately and unapplied; running the generic
    migrator from the studio branch would include still-unapproved studio DDL.
 
 Remaining pricing, provider/input/output lifecycle, deployed cache/storage,

@@ -18,6 +18,9 @@ vi.mock('../lib/db.js', () => ({ query:(...args) => state.pool.query(...args),tr
 } }))
 vi.mock('../lib/workshopStudioFeatures.js', () => ({ studioAccessEnabled:()=>true,studioProviderTransportEnabled:()=>true,studioReadiness:()=>({ providerSubmissionEnabled:true }) }))
 vi.mock('../lib/workshopStudioOutputOrigins.js',()=>({ studioOutputOrigins:()=>['https://synthetic-output.example'] }))
+vi.mock('../lib/workshopStudioStripeEvidence.js', () => ({ readStudioStripeOrderEvidence: async ({ binding, now }) => Object.freeze({
+  ...binding, kind: 'stripe-order-evidence-v1', amountPaidCents: 4900, amountRefundedCents: 0, checkedAt: new Date(now).toISOString(),
+}) }))
 vi.mock('../lib/workshopStudioEligibility.js', () => ({ verifyStudioRegistration:async ({ seatId,now }) => {
   const seat=(await state.pool.query('select * from workshop_studio_seats where id=$1',[seatId])).rows[0]
   return { seatId,cohortId:seat.cohort_id,accessVersion:seat.access_version,calendarId:seat.ghl_calendar_id,registrationId:seat.ghl_registration_id,contactId:seat.ghl_contact_id,checkedAt:now }
@@ -33,6 +36,7 @@ import { dispatchStudioJob } from '../lib/workshopStudioWorker.js'
 import { studioRequestHash } from '../lib/workshopStudioProvider.js'
 import { importStudioOutput,getStudioOutput,readStudioOutputChunk } from '../lib/workshopStudioOutputs.js'
 import { GET as downloadStoredOutput } from '../app/api/workshop-studio/jobs/[jobId]/download/route.js'
+import { bindStudioStripeOrder, observeStudioStripeSeat, transferStudioStripeSeat } from '../lib/workshopStudioStripeBindings.js'
 
 const NOW=new Date('2026-11-06T17:00:00Z')
 let cohortId, seats
@@ -60,7 +64,7 @@ describe.skipIf(!url)('real PostgreSQL connection contention in an owned disposa
     state.pool=new pg.Pool({ connectionString:url,max:16,application_name:'txai-studio-acceptance',connectionTimeoutMillis:5000 })
     const identity=(await state.pool.query("select current_user,current_database(),current_setting('data_directory') as directory")).rows[0]
     expect(identity.current_user).toBe('studio_test');expect(identity.current_database).toBe('postgres');expect(resolve(identity.directory)).toBe(directory)
-    for (const file of ['006_workshop_studio.sql','007_workshop_studio_access.sql','008_workshop_studio_submission.sql','009_workshop_studio_quotes.sql','010_workshop_studio_provider.sql','011_workshop_studio_outputs.sql']) {
+    for (const file of ['006_workshop_studio.sql','007_workshop_studio_access.sql','008_workshop_studio_submission.sql','009_workshop_studio_quotes.sql','010_workshop_studio_provider.sql','011_workshop_studio_outputs.sql','013_workshop_studio_stripe_bindings.sql']) {
       const sql=readFileSync(new URL('../db/migrations/'+file,import.meta.url),'utf8')
       await state.pool.query(sql);await state.pool.query(sql)
     }
@@ -76,6 +80,67 @@ describe.skipIf(!url)('real PostgreSQL connection contention in an owned disposa
       values($1,$2,'synthetic-only',$3,$4,'eligible')`,[seats[i],cohortId,'synthetic-registration-'+i,'synthetic-contact-'+i])
   })
   afterAll(async () => { vi.unstubAllGlobals();await state.pool?.end() })
+
+  async function stripeFixture() {
+    const id = randomUUID()
+    await state.pool.query("update workshop_studio_cohorts set workshop_slug='ai-video-editing',session_starts_at='2026-12-04T17:00Z',session_ends_at='2026-12-04T19:00Z',access_opens_at='2026-12-03T17:00Z',access_expires_at='2026-12-11T19:00Z' where id=$1",[cohortId])
+    await state.pool.query("insert into workshop_studio_seats(id,cohort_id,registration_source,ghl_contact_id) values($1,$2,'stripe_checkout','buyer')",[id,cohortId])
+    return { seatId:id,expectedAccessVersion:1,expectedContactId:'buyer',clock:()=>new Date('2026-12-04T16:30Z'),
+      order:{ accountId:'acct_fixture',livemode:false,checkoutSessionId:'cs_test_one',paymentIntentId:'pi_one',chargeId:'ch_one',customerId:'cus_one',purchaserContactId:'buyer',workshopSlug:'ai-video-editing',sessionStart:'2026-12-04T17:00Z',priceId:'price_one',productId:'prod_one',veteranPromotionId:null,veteranCouponId:null } }
+  }
+  it('binds concurrent retries once and rejects allocating the same paid identity twice', async () => {
+    const input=await stripeFixture()
+    const results=await Promise.all([bindStudioStripeOrder(input),bindStudioStripeOrder(input)])
+    expect(results.filter(value=>value.bound)).toHaveLength(1)
+    const other=randomUUID()
+    await state.pool.query("insert into workshop_studio_seats(id,cohort_id,registration_source,ghl_contact_id) values($1,$2,'stripe_checkout','buyer')",[other,cohortId])
+    await expect(bindStudioStripeOrder({ ...input,seatId:other })).rejects.toBeDefined()
+    expect(await count('select count(*) from workshop_studio_stripe_bindings')).toBe(1)
+  })
+  it('rejects stale owner epochs after a binding request actually waits on a different connection', async () => {
+    const input=await stripeFixture(),blocker=await state.pool.connect()
+    let attempt
+    try {
+      await blocker.query('begin');await blocker.query('select id from workshop_studio_cohorts where id=$1 for update',[cohortId])
+      attempt=bindStudioStripeOrder(input).then(value=>({ value }),error=>({ error }))
+      await untilBlocked()
+      await blocker.query('update workshop_studio_seats set access_version=2 where id=$1',[input.seatId]);await blocker.query('commit')
+      expect((await attempt).error.code).toBe('STRIPE_BINDING_MISMATCH')
+      expect(await count('select count(*) from workshop_studio_stripe_bindings')).toBe(0)
+    } finally { await blocker.query('rollback');blocker.release();if(attempt) await attempt }
+  })
+  it('expires native evidence while blocked on a database lock', async () => {
+    const input=await stripeFixture(),blocker=await state.pool.connect();let elapsed=0,attempt
+    try {
+      await blocker.query('begin');await blocker.query('select id from workshop_studio_cohorts where id=$1 for update',[cohortId])
+      attempt=bindStudioStripeOrder({ ...input,clock:()=>new Date(Date.parse('2026-12-04T16:30Z')+elapsed) }).then(value=>({ value }),error=>({ error }))
+      await untilBlocked();elapsed=61000;await blocker.query('commit')
+      expect((await attempt).error.code).toBe('STRIPE_BINDING_MISMATCH')
+      expect(await count('select count(*) from workshop_studio_stripe_bindings')).toBe(0)
+    } finally { await blocker.query('rollback');blocker.release();if(attempt) await attempt }
+  })
+  it('serializes conflicting transfers while retaining held usage and the original buyer', async () => {
+    const input=await stripeFixture();await bindStudioStripeOrder(input)
+    await state.pool.query("update workshop_studio_seats set registration_state='eligible' where id=$1",[input.seatId])
+    const job=await reserveGeneration({ seatId:input.seatId,accessVersion:1,requestKey:'synthetic-held-request',requestHash:'c'.repeat(64),maximumCostCents:472,now:input.clock() })
+    const attempts=await Promise.allSettled(['two','three'].map(person=>transferStudioStripeSeat({ ...input,newContactId:person,evidenceReference:'transfer-'+person })))
+    expect(attempts.filter(value=>value.status==='fulfilled')).toHaveLength(1)
+    expect(await count('select count(*) from workshop_studio_stripe_transfers')).toBe(1)
+    expect((await state.pool.query('select reserved_cents,owner_access_version from workshop_studio_jobs where id=$1',[job.id])).rows[0]).toMatchObject({ reserved_cents:472,owner_access_version:1 })
+    expect((await state.pool.query('select purchaser_contact_id from workshop_studio_stripe_bindings')).rows[0].purchaser_contact_id).toBe('buyer')
+    await expect(observeStudioStripeSeat(input)).rejects.toBeDefined()
+    const owner=(await state.pool.query('select ghl_contact_id from workshop_studio_seats where id=$1',[input.seatId])).rows[0].ghl_contact_id
+    expect(await observeStudioStripeSeat({ ...input,expectedContactId:owner,expectedAccessVersion:2 })).toMatchObject({ contactId:owner,accessVersion:2 })
+  })
+  it('serializes the retained identity fence across concurrent legacy insertion and Stripe binding', async () => {
+    const input=await stripeFixture(),legacy=randomUUID()
+    const attempts=await Promise.allSettled([
+      bindStudioStripeOrder(input),
+      state.pool.query("insert into workshop_studio_seats(id,cohort_id,ghl_calendar_id,ghl_registration_id,ghl_contact_id) values($1,$2,'legacy','legacy-same-buyer','buyer')",[legacy,cohortId]),
+    ])
+    expect(attempts.filter(value=>value.status==='fulfilled')).toHaveLength(1)
+    expect(await count("select count(*) from workshop_studio_stripe_owner_refs where contact_id='buyer'")).toBe(1)
+  })
 
   it('uses physically independent backend connections', async () => {
     const first=await state.pool.connect(),second=await state.pool.connect()
