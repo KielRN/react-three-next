@@ -1,7 +1,7 @@
 import Link from 'next/link'
 
 // Registration facts verified against SAM.gov and the Texas Comptroller (Nov 6, 2026).
-// SAM.gov registration renews every year (next: Oct 23, 2027). Update this page when it does.
+// SAM.gov renewal activated Nov 9, 2026; renews every year (next: Nov 7, 2027). Update this page when it does.
 const CAPABILITY_STATEMENT = '/docs/Texas-AI-Consulting-Capability-Statement.pdf'
 
 const description =
@@ -30,6 +30,7 @@ const federal = [
 ]
 
 // From the SAM.gov entity record (Assertions > Service Classifications), read Nov 7, 2026.
+// 611430 and 611420 were added in the renewal that went active Nov 9, 2026.
 const naics = [
   ['541512', 'Computer Systems Design Services (primary)'],
   ['541511', 'Custom Computer Programming Services'],
@@ -37,6 +38,8 @@ const naics = [
   ['541611', 'Administrative Management and General Management Consulting Services'],
   ['518210', 'Computing Infrastructure Providers, Data Processing, Web Hosting and Related Services'],
   ['512110', 'Motion Picture and Video Production'],
+  ['611430', 'Professional and Management Development Training'],
+  ['611420', 'Computer Training'],
 ]
 
 const psc = [
