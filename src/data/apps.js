@@ -20,7 +20,7 @@ const apps = [
   {
     id: 'central-texas-data-centers',
     title: 'Central Texas Data Center Dashboard',
-    description: 'Interactive dashboard visualizing the data center market in Central Texas with forecasts and market analysis.',
+    description: 'Explore sourced 2026 data center market figures, a regional project map, and operator updates across Central Texas.',
     image: '/blog-images/infographic-central-texas-data-centers.png',
     path: '/apps/central-texas-data-centers',
     category: 'dashboards',

@@ -12,13 +12,13 @@ export default function CentralTexasDataCentersPage() {
 
 // Add metadata for better SEO
 export const metadata = {
-  title: 'Central Texas Data Centers Dashboard - Market Analysis',
+  title: 'Central Texas Data Centers Dashboard | 2026 Market & Projects',
+  description: 'Explore sourced 2026 Austin–San Antonio data center market figures and project updates across Austin, San Antonio, Temple, Waco, and the wider Central Texas corridor.',
   alternates: { canonical: '/apps/central-texas-data-centers' },
-  description: 'Interactive dashboard visualizing the explosive growth of data centers in Austin, San Antonio, and Waco regions of Central Texas. Explore market capacity, regional comparisons, and growth forecasts.',
   keywords: ['Central Texas data centers', 'Austin data centers', 'San Antonio data centers', 'Waco data centers', 'data center market analysis', 'Texas infrastructure', 'data center growth'],
   openGraph: {
     title: 'Central Texas Data Centers Dashboard | Texas AI Consulting',
-    description: 'Interactive dashboard visualizing the explosive growth of data centers in Austin, San Antonio, and Waco regions of Central Texas.',
+    description: 'Dated market fundamentals, an interactive project explorer, and operator sources for Central Texas data centers. Research reviewed November 2026.',
     url: 'https://texasaiconsulting.com/apps/central-texas-data-centers',
     type: 'website',
     images: [
@@ -33,7 +33,7 @@ export const metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'Central Texas Data Centers Dashboard | Texas AI Consulting',
-    description: 'Interactive data center market analysis for Austin, San Antonio, and Waco.',
+    description: 'Sourced market data and project updates for Austin, San Antonio, Temple, Waco, and the wider Central Texas corridor.',
     images: ['/img/Texas-AI-Consulting-ST-Logo-ICON.png'],
   },
 };

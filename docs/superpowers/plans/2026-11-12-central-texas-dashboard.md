@@ -1,0 +1,20 @@
+# Central Texas dashboard refresh
+
+Goal: Refresh the existing dashboard's data and design, as requested, within the existing Next.js application.
+
+Approach: Keep the route and chart deep links. Replace unsupported projections and subjective scores with dated, comparable CBRE wholesale market observations and a separately sourced operator project directory. Preserve the user's preferred blue-and-gold game-like control-room style, animated area/radar/donut charts, and gauges. Use a regional location diagram, accessible controls, and a responsive project table. No new dependencies or new pages. Plain-language labels must identify megawatts as electrical power capacity, distinguish this Austin–San Antonio market from all of Texas, and avoid implying that capacity figures count buildings.
+
+- [x] Record primary sources, reporting dates, metric definitions, and operator project evidence in a single data module.
+- [x] Test combined filters, undisclosed capacity, and CSV escaping before implementing these behaviors.
+- [x] Update the existing header, layout, capacity chart, and map. Preserve old chart query aliases and label the archived 2025 report.
+- [x] Verify filters, keyboard map selection, empty states, downloads, chart links, and desktop/mobile layout in the browser; run focused tests, lint, and a production build.
+
+Data boundaries: Market totals cover CBRE's Austin–San Antonio wholesale series, not all Central Texas facilities. Operator campus buildout, contracted IT load, and utility power are distinct and must never be added to those totals. Project statuses reflect the linked source date. No inferred delivery from elapsed target dates. Undisclosed MW remains null. Coordinates identify localities rather than verified facility entrances.
+
+Validation: Three focused Vitest tests passed; targeted Next ESLint passed without warnings or errors; production build exited 0 and generated all 100 static pages. Browser checks passed for combined filters, empty results, filtered CSV contents, keyboard map selection, chart measures, both map views, and all six legacy chart query links. Inspected desktop and 390px mobile screenshots; the dashboard has one page scrollbar and no horizontal page overflow. Review identified grouped Rockdale selection; an explicit project chooser and stable locality selection resolve it. Follow-up review reported no remaining important findings.
+
+Ruling: Keep the existing checkout and dependencies — the working tree was clean, and changes are limited to this dashboard and its route-specific shell. No deployment or unrelated page changes. Scoped html/body overflow overrides remove the inherited nested scrollbar only while this dashboard is mounted.
+
+Follow-up requests: Added a prominent Last updated date and converted displayed review dates and CSV filenames to the shared reviewedAt value. Added “Built with ChatGPT. Refreshed monthly.” with a conversion link to /funnels/chatgpt-deployment. Created the active monthly heartbeat refresh-central-texas-data-center-dashboard-monthly, running on the first day of each month at 9 a.m. Central; it prepares source-checked local updates and does not publish without deployment authorization. Restored animation and the original visual direction after the user said they preferred it. Radar/donut charts count curated project records; gauges show leased capacity and the construction-to-existing-capacity ratio. Mobile KPI typography was reduced to prevent clipping; browser checks at 320px, 390px, and 768px confirmed no page or metric overflow.
+
+Release: The user authorized pushing to main and going live. Applied only the 14 dashboard-related files to a managed release checkout based on origin/main (dc03374), excluding the unrelated workshop development branch. The ChatGPT attribution and conversion link now form the subheading immediately after the title, before the introductory paragraph, as requested. Release checkout verification: all 187 main-branch tests passed; targeted lint passed; production build passed (106 static pages); browser confirmed the subheading order, funnel target, and no mobile page overflow.

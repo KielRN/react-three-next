@@ -25,6 +25,11 @@ const Layout = ({ children }) => {
     return <><Navigation />{children}</>
   }
 
+  // The research dashboard has no canvas content and needs an unobstructed reading surface.
+  if (pathname === '/apps/central-texas-data-centers') {
+    return <><Navigation />{children}</>
+  }
+
   // Show the priority transmission bar everywhere except inside the reviews and
   // ChatGPT deployment funnels and the immersive mock-up pages.
   const hideTransmissionBar =

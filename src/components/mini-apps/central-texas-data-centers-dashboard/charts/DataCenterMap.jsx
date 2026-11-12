@@ -1,345 +1,103 @@
 'use client'
 
-import React, { useState, useEffect, useRef } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useMemo, useState } from 'react'
+import styles from '../Dashboard.module.css'
 
-// Convert lat/lon to SVG coordinates with proper aspect ratio
-function projectToSVG(lon, lat, bounds, width, height, padding = 20) {
-  const lonRange = bounds.maxLon - bounds.minLon;
-  const latRange = bounds.maxLat - bounds.minLat;
+const WIDTH = 640
+const HEIGHT = 450
+const localBounds = { minLon: -99.25, maxLon: -96.25, minLat: 29.0, maxLat: 31.95 }
+const stateBounds = { minLon: -106.7, maxLon: -93.4, minLat: 25.8, maxLat: 36.6 }
+const cities = [
+  { name: 'Waco', lon: -97.1467, lat: 31.5493 },
+  { name: 'Temple', lon: -97.3428, lat: 31.0982 },
+  { name: 'Austin', lon: -97.7431, lat: 30.2672 },
+  { name: 'San Marcos', lon: -97.9414, lat: 29.8833 },
+  { name: 'San Antonio', lon: -98.4936, lat: 29.4241 },
+]
 
-  // Calculate aspect ratio to maintain proper shape
-  const targetWidth = width - 2 * padding;
-  const targetHeight = height - 2 * padding;
-  const geoAspect = lonRange / latRange;
-  const svgAspect = targetWidth / targetHeight;
-
-  let effectiveWidth = targetWidth;
-  let effectiveHeight = targetHeight;
-  let offsetX = padding;
-  let offsetY = padding;
-
-  // Adjust to maintain aspect ratio
-  if (geoAspect > svgAspect) {
-    // Geography is wider - fit to width
-    effectiveHeight = targetWidth / geoAspect;
-    offsetY = padding + (targetHeight - effectiveHeight) / 2;
-  } else {
-    // Geography is taller - fit to height
-    effectiveWidth = targetHeight * geoAspect;
-    offsetX = padding + (targetWidth - effectiveWidth) / 2;
+function project(lon, lat, bounds) {
+  const aspect = Math.cos(31 * Math.PI / 180)
+  const scale = Math.min((WIDTH - 80) / ((bounds.maxLon - bounds.minLon) * aspect), (HEIGHT - 70) / (bounds.maxLat - bounds.minLat))
+  return {
+    x: WIDTH / 2 + (lon - (bounds.minLon + bounds.maxLon) / 2) * aspect * scale,
+    y: HEIGHT / 2 - (lat - (bounds.minLat + bounds.maxLat) / 2) * scale,
   }
-
-  const x = ((lon - bounds.minLon) / lonRange) * effectiveWidth + offsetX;
-  const y = ((bounds.maxLat - lat) / latRange) * effectiveHeight + offsetY;
-
-  return { x, y };
 }
 
-// Define data centers with verified lat/lon coordinates from research
-const dataCenters = [
-  { name: "Microsoft Castroville", region: "San Antonio", lat: 29.3530, lon: -98.8750, size: 12 },
-  { name: "CyrusOne SAT1", region: "San Antonio", lat: 29.5030, lon: -98.7125, size: 10 },
-  { name: "Switch Austin", region: "Austin", lat: 30.1850, lon: -97.7050, size: 12 },
-  { name: "Digital Realty", region: "Austin", lat: 30.2672, lon: -97.7431, size: 10 },
-  { name: "Meta Temple", region: "Temple/Waco", lat: 31.1410, lon: -97.3522, size: 14 },
-  { name: "DataBank Waco", region: "Waco", lat: 31.5593, lon: -97.1418, size: 8 },
-];
-
-// Major cities with verified accurate coordinates from research
-const cities = [
-  { name: "Austin", lat: 30.2672, lon: -97.7431 },
-  { name: "San Antonio", lat: 29.4241, lon: -98.4936 },
-  { name: "Waco", lat: 31.5493, lon: -97.1467 },
-  { name: "Dallas", lat: 32.7831, lon: -96.8067 },
-  { name: "Houston", lat: 29.7604, lon: -95.3698 },
-  { name: "El Paso", lat: 31.7587, lon: -106.4869 },
-  { name: "Temple", lat: 31.0982, lon: -97.3428 },
-];
-
-// Map regions with labels
-const regions = [
-  { name: "West Texas", lat: 31.5, lon: -104 },
-  { name: "North Texas", lat: 33.5, lon: -97 },
-  { name: "East Texas", lat: 31.5, lon: -94.5 },
-  { name: "Central Texas", lat: 30.5, lon: -98 },
-  { name: "South Texas", lat: 27.5, lon: -98 },
-];
-
-export default function DataCenterMap() {
-  const [texasPath, setTexasPath] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
-  const [bounds, setBounds] = useState(null);
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
-  const svgRef = useRef(null);
-
-  const SVG_WIDTH = 600;
-  const SVG_HEIGHT = 500;
-  const PADDING = 30;
+export default function DataCenterMap({ projects, selectedId, onSelect }) {
+  const [rings, setRings] = useState([])
+  const [view, setView] = useState('corridor')
+  const [mapState, setMapState] = useState('loading')
+  const bounds = view === 'corridor' ? localBounds : stateBounds
 
   useEffect(() => {
-    // Load and process GeoJSON
-    fetch('/apps/central-texas-data-centers/texas.geojson')
-      .then(res => res.json())
+    const controller = new AbortController()
+    fetch('/apps/central-texas-data-centers/texas.geojson', { signal: controller.signal })
+      .then(response => { if (!response.ok) throw new Error('Map boundary unavailable'); return response.json() })
       .then(data => {
-        console.log('GeoJSON loaded:', data.geometry.type);
-        const coordinates = data.geometry.coordinates;
-        console.log('Number of polygons:', coordinates.length);
-
-        // Calculate actual bounds from the GeoJSON data
-        let minLon = Infinity, maxLon = -Infinity;
-        let minLat = Infinity, maxLat = -Infinity;
-
-        coordinates.forEach((polygon) => {
-          polygon.forEach((ring) => {
-            ring.forEach((point) => {
-              const [lon, lat] = point;
-              minLon = Math.min(minLon, lon);
-              maxLon = Math.max(maxLon, lon);
-              minLat = Math.min(minLat, lat);
-              maxLat = Math.max(maxLat, lat);
-            });
-          });
-        });
-
-        const calculatedBounds = { minLon, maxLon, minLat, maxLat };
-        console.log('Calculated bounds:', calculatedBounds);
-        setBounds(calculatedBounds);
-
-        let pathData = '';
-
-        // GeoJSON MultiPolygon structure: [[[ring1], [ring2]], [[ring3]]]
-        coordinates.forEach((polygon) => {
-          polygon.forEach((ring) => {
-            ring.forEach((point, pointIndex) => {
-              const [lon, lat] = point;
-              const { x, y } = projectToSVG(lon, lat, calculatedBounds, SVG_WIDTH, SVG_HEIGHT, PADDING);
-
-              if (pointIndex === 0) {
-                pathData += `M ${x},${y} `;
-              } else {
-                pathData += `L ${x},${y} `;
-              }
-            });
-            pathData += 'Z ';
-          });
-        });
-
-        console.log('Path data length:', pathData.length);
-        console.log('Sample city positions:');
-        console.log('Dallas:', projectToSVG(-96.8067, 32.7831, calculatedBounds, SVG_WIDTH, SVG_HEIGHT, PADDING));
-        console.log('Houston:', projectToSVG(-95.3698, 29.7604, calculatedBounds, SVG_WIDTH, SVG_HEIGHT, PADDING));
-        console.log('Austin:', projectToSVG(-97.7431, 30.2672, calculatedBounds, SVG_WIDTH, SVG_HEIGHT, PADDING));
-        setTexasPath(pathData);
-        setIsLoading(false);
+        const geometry = data.geometry
+        const polygons = geometry.type === 'MultiPolygon' ? geometry.coordinates : [geometry.coordinates]
+        setRings(polygons.flatMap(polygon => polygon))
+        setMapState('ready')
       })
-      .catch(err => {
-        console.error('Error loading GeoJSON:', err);
-        setIsLoading(false);
-      });
-  }, []);
+      .catch(error => { if (error.name !== 'AbortError') setMapState('error') })
+    return () => controller.abort()
+  }, [])
 
-  const handleWheel = (e) => {
-    e.preventDefault();
-    const delta = e.deltaY * -0.001;
-    const newZoom = Math.min(Math.max(0.5, zoom + delta), 5);
-    setZoom(newZoom);
-  };
+  const path = useMemo(() => rings.map(ring => ring.map(([lon, lat], i) => {
+    const { x, y } = project(lon, lat, bounds)
+    return `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`
+  }).join(' ') + 'Z').join(' '), [rings, bounds])
 
-  const handleMouseDown = (e) => {
-    setIsDragging(true);
-    setDragStart({
-      x: e.clientX - pan.x,
-      y: e.clientY - pan.y
-    });
-  };
+  const locations = useMemo(() => {
+    const groups = new Map()
+    projects.forEach(item => {
+      const key = `${item.lon},${item.lat}`
+      if (!groups.has(key)) groups.set(key, { ...item, items: [] })
+      groups.get(key).items.push(item)
+    })
+    return [...groups.values()]
+  }, [projects])
 
-  const handleMouseMove = (e) => {
-    if (!isDragging) return;
-    setPan({
-      x: e.clientX - dragStart.x,
-      y: e.clientY - dragStart.y
-    });
-  };
+  const corridorLine = cities.map(city => { const point = project(city.lon, city.lat, bounds); return `${point.x},${point.y}` }).join(' ')
 
-  const handleMouseUp = () => {
-    setIsDragging(false);
-  };
-
-  const handleReset = () => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-  };
+  function selectLocation(location) {
+    onSelect(location.items.some(item => item.id === selectedId) ? selectedId : location.items[0].id)
+  }
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className="bg-gray-800 p-4 rounded-lg"
-    >
-      <div className="flex justify-between items-center mb-4">
-        <h3 className="text-xl font-bold text-[#ffcc00]">Data Center Locations</h3>
-        <div className="flex gap-2">
-          <button
-            onClick={() => setZoom(Math.min(5, zoom * 1.2))}
-            className="px-2 py-1 bg-gray-700 hover:bg-gray-600 rounded text-xs text-gray-300"
-            title="Zoom In"
-          >
-            +
-          </button>
-          <button
-            onClick={() => setZoom(Math.max(0.5, zoom / 1.2))}
-            className="px-2 py-1 bg-gray-700 hover:bg-gray-600 rounded text-xs text-gray-300"
-            title="Zoom Out"
-          >
-            −
-          </button>
-          <button
-            onClick={handleReset}
-            className="px-2 py-1 bg-gray-700 hover:bg-gray-600 rounded text-xs text-gray-300"
-            title="Reset View"
-          >
-            ↺
-          </button>
-        </div>
-      </div>
-      <div
-        className="relative w-full overflow-hidden rounded"
-        style={{ height: "500px", cursor: isDragging ? 'grabbing' : 'grab' }}
-        onWheel={handleWheel}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseUp}
-      >
-        {isLoading || !bounds ? (
-          <div className="flex items-center justify-center h-full text-gray-400">
-            Loading map...
-          </div>
-        ) : (
-          <svg
-            ref={svgRef}
-            viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
-            className="w-full h-full"
-            style={{
-              filter: 'drop-shadow(0 0 6px rgba(44, 117, 255, 0.3))',
-              transform: `scale(${zoom}) translate(${pan.x / zoom}px, ${pan.y / zoom}px)`,
-              transition: isDragging ? 'none' : 'transform 0.1s ease-out'
-            }}
-          >
-            {/* Add a decorative grid */}
-            <defs>
-              <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
-                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#2c75ff" strokeWidth="0.2" opacity="0.3" />
-              </pattern>
-            </defs>
-            <rect width={SVG_WIDTH} height={SVG_HEIGHT} fill="url(#grid)" opacity="0.2" />
-
-            {/* Texas outline from GeoJSON */}
-            {texasPath && (
-              <path
-                d={texasPath}
-                fill="#1a2332"
-                stroke="#2c75ff"
-                strokeWidth="3"
-                className="opacity-100"
-                fillRule="evenodd"
-              />
-            )}
-
-            {/* Region labels */}
-            {regions.map(region => {
-              const { x, y } = projectToSVG(region.lon, region.lat, bounds, SVG_WIDTH, SVG_HEIGHT, PADDING);
-              return (
-                <text
-                  key={region.name}
-                  x={x}
-                  y={y}
-                  fontSize="12"
-                  fill="#8b8b8b"
-                  textAnchor="middle"
-                  className="font-semibold pointer-events-none"
-                >
-                  {region.name}
-                </text>
-              );
-            })}
-
-            {/* Major cities */}
-            {cities.map(city => {
-              const { x, y } = projectToSVG(city.lon, city.lat, bounds, SVG_WIDTH, SVG_HEIGHT, PADDING);
-              return (
-                <g key={city.name}>
-                  <circle cx={x} cy={y} r="4" fill="#ffffff" opacity="0.3" />
-                  <text
-                    x={x}
-                    y={y - 8}
-                    fontSize="10"
-                    fill="#8b8b8b"
-                    textAnchor="middle"
-                    className="pointer-events-none"
-                  >
-                    {city.name}
-                  </text>
-                </g>
-              );
-            })}
-
-            {/* Data center markers */}
-            {dataCenters.map((dc) => {
-              const { x, y } = projectToSVG(dc.lon, dc.lat, bounds, SVG_WIDTH, SVG_HEIGHT, PADDING);
-              return (
-                <g key={dc.name}>
-                  <motion.circle
-                    cx={x}
-                    cy={y}
-                    r={dc.size}
-                    fill="#ffcc00"
-                    stroke="#FFFFFF"
-                    strokeWidth="1"
-                    initial={{ r: 0 }}
-                    animate={{ r: dc.size }}
-                    transition={{ duration: 0.5, delay: 0.2 }}
-                    style={{ filter: 'drop-shadow(0 0 4px rgba(255, 204, 0, 0.5))' }}
-                  />
-                  <text
-                    x={x}
-                    y={y - dc.size - 5}
-                    fontSize="9"
-                    fill="#ffffff"
-                    textAnchor="middle"
-                    fontWeight="bold"
-                    className="pointer-events-none"
-                    style={{ textShadow: '0 0 3px rgba(0,0,0,0.8)' }}
-                  >
-                    {dc.name}
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
-        )}
-      </div>
-
-      {/* Controls Info and Legend */}
-      <div className="mt-3 flex justify-between items-center text-xs text-gray-400">
-        <div className="text-gray-500">
-          💡 Scroll to zoom • Drag to pan
-        </div>
-        <div className="flex items-center gap-4">
-          <div className="flex items-center">
-            <div className="w-3 h-3 rounded-full bg-[#ffcc00] mr-1"></div>
-            <span>Data Center</span>
-          </div>
-          <div className="flex items-center">
-            <div className="w-3 h-3 rounded-full bg-white opacity-30 mr-1"></div>
-            <span>Major City</span>
-          </div>
-        </div>
-      </div>
-    </motion.div>
-  );
+    <div className={styles.mapPanel}>
+      <div className={styles.mapTop}><span className={styles.eyebrow}>LOCATION EXPLORER</span><div className={styles.mapToggle} role='group' aria-label='Map view'><button aria-pressed={view === 'corridor'} onClick={() => setView('corridor')}>Corridor</button><button aria-pressed={view === 'texas'} onClick={() => setView('texas')}>Texas</button></div></div>
+      <svg className={styles.mapSvg} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role='group' aria-label='Central Texas project localities. Select a marker to view its project.'>
+        <defs><pattern id='ctdc-map-grid' width='38' height='38' patternUnits='userSpaceOnUse'><path d='M38 0H0V38' fill='none' stroke='#769198' strokeOpacity='.10' /></pattern><clipPath id='ctdc-map-clip'><rect width={WIDTH} height={HEIGHT} /></clipPath></defs>
+        <rect width={WIDTH} height={HEIGHT} fill='#0a1428' />
+        <g clipPath='url(#ctdc-map-clip)'>
+          {path && <path d={path} fill='#0e2042' stroke='#2c75ff' strokeWidth='1.2' />}
+          <rect width={WIDTH} height={HEIGHT} fill='url(#ctdc-map-grid)' />
+          <polyline points={corridorLine} fill='none' stroke='#2c75ff' strokeWidth={view === 'corridor' ? 18 : 8} strokeOpacity='.1' />
+          <polyline points={corridorLine} fill='none' stroke='#4b91ff' strokeWidth='1.5' strokeDasharray='5 6' strokeOpacity='.8' />
+          {view === 'corridor' && cities.filter(city => city.name === 'Austin' || city.name === 'San Marcos').map(city => {
+            const point = project(city.lon, city.lat, bounds)
+            return <g key={city.name}><circle cx={point.x} cy={point.y} r='3' fill='#b4c9c7' /><text x={point.x - 14} y={point.y + 5} textAnchor='end' className={styles.mapCityText}>{city.name}</text></g>
+          })}
+          {locations.map(location => {
+            const point = project(location.lon, location.lat, bounds)
+            const active = location.items.some(item => item.id === selectedId)
+            const label = location.id === 'tract-caldwell' ? 'Caldwell Co.' : location.location.split(' · ')[0].replace('West San Antonio', 'San Antonio')
+            return <g key={location.location} transform={`translate(${point.x},${point.y})`} className={`${styles.mapMarker} ${active ? styles.mapMarkerActive : ''}`} role='button' tabIndex={0} aria-label={`${label}: ${location.items.map(item => item.name).join(', ')}`} aria-pressed={active} onClick={() => selectLocation(location)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectLocation(location) } }}>
+              <title>{location.items.map(item => `${item.name} · ${item.status}`).join('; ')}</title>
+              <circle r='22' fill='transparent' /><circle className={styles.markerHalo} r='17' fill={active ? '#ffcc00' : '#2c75ff'} fillOpacity={active ? '.15' : '.08'} stroke={active ? '#ffcc00' : '#2c75ff'} strokeOpacity={active ? '.8' : '.5'} /><circle r={active ? '6' : '4.5'} fill={active ? '#ffcc00' : '#4b91ff'} stroke='#0a1428' strokeWidth='2' />
+              {view === 'corridor' && <text x='24' y='5' className={styles.mapCityText}>{label}{location.items.length > 1 ? ` (${location.items.length})` : ''}</text>}
+            </g>
+          })}
+        </g>
+        <g transform='translate(38,48)' aria-hidden='true'><path d='M0 18V0M-4 7 0 0 4 7' stroke='#94abae' fill='none' /><text y='-10' x='0' textAnchor='middle' fill='#94abae' fontSize='11'>N</text></g>
+        <text x='38' y='400' className={styles.mapWatermark}>{view === 'corridor' ? 'CENTRAL TEXAS' : 'TEXAS'}</text>
+        <text x='38' y='420' fill='#8da5ad' fontSize='10'>Localities · connecting line is schematic</text>
+      </svg>
+      {mapState === 'loading' && <p className={styles.mapMessage} role='status'>Loading state boundary…</p>}
+      {mapState === 'error' && <p className={styles.mapMessage} role='status'>State boundary unavailable. Project locations remain selectable.</p>}
+      <div className={styles.mapLocationList} aria-label='Project locations'>{locations.map(location => <button key={location.location} aria-pressed={location.items.some(item => item.id === selectedId)} onClick={() => selectLocation(location)}>{location.location.split(' · ')[0]}{location.items.length > 1 ? ` (${location.items.length})` : ''}</button>)}</div>
+    </div>
+  )
 }
