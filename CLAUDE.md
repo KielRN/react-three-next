@@ -6,6 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is a Next.js application for Texas AI Consulting that combines traditional web pages with immersive 3D experiences using React Three Fiber. The project is built on the react-three-next starter template, which enables seamless navigation between pages with dynamic DOM and canvas content without reloading or recreating the canvas.
 
+## Git Workflow
+
+Work directly on `main` — no git worktrees or feature branches unless Elliott asks for one. See the workspace `../CLAUDE.md` (Git Workflow) for details and worktree cleanup.
+
 ## Development Commands
 
 ```bash
