@@ -12,7 +12,7 @@
 - [x] Finish explicit registration cancellation/refund revocation primitives with atomic epoch/code/session changes; retain original order, holds and spent amounts. No automatic credit redemption/new allowance.
 - [x] Prepare the future live-order/current-GHL-contact verifier with after-I/O freshness/ownership checks; retain the real deny-all release boundary. Local composition evidence is not native paid-order acceptance.
 - [x] Verify focused and integrated tests, real disposable PostgreSQL concurrency where changed, lint/build and private-route/browser behavior. One fresh-context review found three Important issues; all reproduced in failing tests and fixed: strict numeric response shape; pre-claim price recheck with a persisted unsent/attempted fence; post-quote-lock clock and evidence validation. Historical claims retain uncertainty. No Critical or Minor findings remain.
-- [ ] Record verified source/evidence in the existing plan/P-021/continuation and automation; preserve completed teaching files/pilots. Rehearsal remains planned, not completed.
+- [x] Record verified source/evidence in the existing plan/P-021/continuation and automation; preserve completed teaching files/pilots. Rehearsal remains planned, not completed. Source5c5e4e4; receipt GHL/Plans/workshop-video-2026-11-21/integration-readback.json:568tests/19realPG/18browser/11installed-worker, focused lint and final build PASS. Live student flow remains unfinished.
 
 ## Release boundaries
 
