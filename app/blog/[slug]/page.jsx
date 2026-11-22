@@ -57,28 +57,12 @@ export async function generateStaticParams() {
 }
 
 export default async function BlogPostPage({ params }) {
-  console.log('BlogPostPage called with slug:', params.slug);
   try {
-    console.log('About to call getBlogPostBySlug...');
     const post = await getBlogPostBySlug(params.slug);
-    console.log('getBlogPostBySlug returned:', post ? 'data' : 'null');
 
     if (!post) {
-      console.log(`Post not found for slug: ${params.slug}`);
       notFound();
     }
-
-    // Debug the post content
-    console.log('BlogPostPage - Post received:', {
-      slug: post.slug,
-      isMDX: post.isMDX,
-      hasContent: !!post.content,
-      contentLength: post.content?.length || 0,
-      contentPreview: post.content?.substring(0, 200) || 'NO CONTENT',
-      postKeys: Object.keys(post),
-      contentType: typeof post.content,
-      contentTrimmed: post.content?.trim().length || 0
-    });
 
     // Convert content based on type
     let contentHtml = null;
@@ -125,7 +109,10 @@ export default async function BlogPostPage({ params }) {
       />
     );
   } catch (error) {
-    console.error('Error rendering blog post:', error);
+    // notFound() works by throwing; a missing slug is not an error worth logging
+    if (error?.digest !== 'NEXT_NOT_FOUND') {
+      console.error('Error rendering blog post:', error);
+    }
     notFound();
   }
 }
