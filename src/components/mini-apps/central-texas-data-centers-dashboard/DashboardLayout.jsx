@@ -9,7 +9,7 @@ import { RegionalWatchlistChart, WatchlistStageChart } from './charts/WatchlistC
 import MarketTelemetry from './charts/MarketTelemetry'
 import {
   market, marketSource, historicalSource, marketSnapshots, projects, regions, statuses,
-  developments, filterProjects, projectsToCsv, formatCapacity, formatDate, formatReportingPeriod, reviewedAt,
+  developments, filterProjects, projectsToCsv, formatCapacity, formatDate, formatReportingPeriod, reviewedAt, reviewNote,
 } from '../../../../lib/centralTexasDataCenters'
 import styles from './Dashboard.module.css'
 
@@ -138,6 +138,7 @@ export default function DashboardLayout({ chartRefs }) {
 
           <section id='sources' ref={chartRefs.sources} className={`${styles.section} ${styles.sourcesSection}`} aria-labelledby='sources-title'>
             <div><p className={styles.eyebrow}>04 / SOURCES & METHODOLOGY</p><h2 id='sources-title'>Know what you’re comparing.</h2><p className={styles.scope}>Source-checked research. Last updated <time dateTime={reviewedAt}>{formatDate(reviewedAt)}</time>. Reporting periods and publication dates remain visible because research dates are not measurement dates.</p></div>
+            <p className={styles.scope}>{reviewNote}</p>
             <div className={styles.methodGrid}>
               <div><h3>One series for market fundamentals</h3><p>The KPI strip and comparison chart use CBRE’s Austin–San Antonio wholesale market observations. H2 2024 and H1 2026 are separate snapshots, not an annual forecast. No Waco or Temple market total is inferred.</p><ul><li><SourceLink href={marketSource.url}>{marketSource.name}</SourceLink> · Aug 27, 2026</li><li><SourceLink href={marketSource.fundamentalsFigure}>Figure 2 · inventory, vacancy, absorption</SourceLink></li><li><SourceLink href={marketSource.constructionFigure}>Figure 7 · under-construction capacity</SourceLink></li><li><SourceLink href={historicalSource.url}>{historicalSource.name}</SourceLink></li></ul></div>
               <div><h3>Project capacity is not a market total</h3><p>Operator records retain their own definitions: delivered IT load, contracted capacity, or potential campus buildout. Utility supply is not IT capacity. Undisclosed capacity stays undisclosed, and future delivery targets stay targets.</p><p>Every project links to its operator source. Undated pages show the review date. The project list is curated and may omit facilities; it must not be summed into a regional inventory estimate.</p></div>
