@@ -132,7 +132,7 @@ export default function DashboardLayout({ chartRefs }) {
           </section>
 
           <section id='developments' className={styles.section} aria-labelledby='developments-title'>
-            <div className={styles.sectionHeading}><div><p className={styles.eyebrow}>03 / DEVELOPMENTS</p><h2 id='developments-title'>What changed.</h2></div><span className={styles.period}>Selected 2026 updates</span></div>
+            <div className={styles.sectionHeading}><div><p className={styles.eyebrow}>03 / DEVELOPMENTS</p><h2 id='developments-title'>What changed.</h2></div><span className={styles.period}>Selected source updates</span></div>
             <div className={styles.newsGrid}>{developments.map(item => <article className={styles.newsItem} key={item.title}><time dateTime={item.date}>{formatDate(item.date)}</time><h3>{item.title}</h3><p>{item.text}</p><SourceLink href={item.url}>{item.source}</SourceLink></article>)}</div>
           </section>
 

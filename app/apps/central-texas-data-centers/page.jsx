@@ -17,8 +17,8 @@ export default function CentralTexasDataCentersPage() {
 
 // Add metadata for better SEO
 export const metadata = {
-  title: 'Central Texas Data Centers Dashboard | 2026 Market & Projects',
-  description: 'Explore sourced 2026 Austin–San Antonio data center market figures and project updates across Austin, San Antonio, Temple, Waco, and the wider Central Texas corridor.',
+  title: 'Central Texas Data Centers Dashboard | Market & Projects',
+  description: `Explore sourced Austin–San Antonio data center market figures and project updates across Central Texas. Research reviewed ${reviewedMonth}; original reporting periods remain visible.`,
   alternates: { canonical: '/apps/central-texas-data-centers' },
   keywords: ['Central Texas data centers', 'Austin data centers', 'San Antonio data centers', 'Waco data centers', 'data center market analysis', 'Texas infrastructure', 'data center growth'],
   openGraph: {
